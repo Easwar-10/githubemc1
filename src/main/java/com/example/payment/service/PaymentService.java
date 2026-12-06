@@ -29,6 +29,9 @@ public class PaymentService {
     }
 
     public synchronized Payment createPayment(CreatePaymentRequest request, String idempotencyKey) {
+        if (idempotencyKey != null && idempotencyKey.isBlank()) {
+            throw PaymentException.badRequest("Idempotency-Key must not be blank");
+        }
         if (idempotencyKey != null) {
             var existing = repository.findByIdempotencyKey(idempotencyKey);
             if (existing.isPresent()) {

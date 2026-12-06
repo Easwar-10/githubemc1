@@ -71,6 +71,12 @@ class PaymentServiceTest {
     }
 
     @Test
+    void blankIdempotencyKeyRejected() {
+        assertThatThrownBy(() -> service.createPayment(request("10", "USD", "card", null), " "))
+                .hasMessageContaining("Idempotency-Key");
+    }
+
+    @Test
     void partialThenFullRefund() {
         Payment p = create("100.00");
         service.refundPayment(p.getId(), new BigDecimal("40"), "partial");
