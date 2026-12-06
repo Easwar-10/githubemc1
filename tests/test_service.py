@@ -35,6 +35,18 @@ class PaymentServiceTest(unittest.TestCase):
             with self.subTest(kw=kw), self.assertRaises(PaymentError):
                 self._create(**kw)
 
+    def test_zero_decimal_currency(self):
+        self.assertEqual(self._create(amount="500", currency="JPY").amount, Decimal("500"))
+        with self.assertRaises(PaymentError):
+            self._create(amount="0.5", currency="JPY")
+        p = self._create(amount="500", currency="JPY")
+        with self.assertRaises(PaymentError):
+            self.svc.refund_payment(p.id, "0.5")
+
+    def test_capture_flag_must_be_bool(self):
+        with self.assertRaises(PaymentError):
+            self._create(capture="false")
+
     def test_idempotency(self):
         a = self._create(idempotency_key="k1")
         b = self._create(idempotency_key="k1", amount="5")

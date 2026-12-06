@@ -7,6 +7,7 @@ from .gateway import MockGateway, PaymentGateway
 from .models import Payment, PaymentStatus, Refund
 
 SUPPORTED_CURRENCIES = {"USD", "EUR", "GBP", "INR", "JPY"}
+ZERO_DECIMAL_CURRENCIES = {"JPY"}
 MAX_AMOUNT = Decimal("1000000")
 
 
@@ -25,7 +26,7 @@ class PaymentService:
         self._lock = threading.RLock()
 
     @staticmethod
-    def _parse_amount(value) -> Decimal:
+    def _parse_amount(value, currency: str) -> Decimal:
         try:
             amount = Decimal(str(value))
         except (InvalidOperation, ValueError, TypeError):
@@ -34,8 +35,9 @@ class PaymentService:
             raise PaymentError("amount must be greater than 0")
         if amount > MAX_AMOUNT:
             raise PaymentError(f"amount must not exceed {MAX_AMOUNT}")
-        if amount.as_tuple().exponent < -2:
-            raise PaymentError("amount must have at most 2 decimal places")
+        places = 0 if currency in ZERO_DECIMAL_CURRENCIES else 2
+        if amount != amount.quantize(Decimal(1).scaleb(-places)):
+            raise PaymentError(f"amount must have at most {places} decimal places for {currency}")
         return amount
 
     def create_payment(
@@ -52,14 +54,16 @@ class PaymentService:
             if idempotency_key and idempotency_key in self._idempotency:
                 return self._payments[self._idempotency[idempotency_key]]
 
-            parsed = self._parse_amount(amount)
             currency = (currency or "").upper()
             if currency not in SUPPORTED_CURRENCIES:
                 raise PaymentError(f"unsupported currency: {currency or '<empty>'}")
+            parsed = self._parse_amount(amount, currency)
             if not customer_id:
                 raise PaymentError("customer_id is required")
             if not payment_method:
                 raise PaymentError("payment_method is required")
+            if not isinstance(capture, bool):
+                raise PaymentError("capture must be a boolean")
 
             payment = Payment(
                 amount=parsed,
@@ -126,7 +130,7 @@ class PaymentService:
             payment = self.get_payment(payment_id)
             if payment.status not in (PaymentStatus.CAPTURED, PaymentStatus.PARTIALLY_REFUNDED):
                 raise PaymentError(f"cannot refund payment in status {payment.status.value}", 409)
-            refund_amount = payment.refundable_amount if amount is None else self._parse_amount(amount)
+            refund_amount = payment.refundable_amount if amount is None else self._parse_amount(amount, payment.currency)
             if refund_amount > payment.refundable_amount:
                 raise PaymentError(
                     f"refund amount exceeds refundable amount {payment.refundable_amount}"
