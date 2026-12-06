@@ -43,6 +43,11 @@ class PaymentServiceTest(unittest.TestCase):
         with self.assertRaises(PaymentError):
             self.svc.refund_payment(p.id, "0.5")
 
+    def test_string_fields_must_be_strings(self):
+        for kw in [{"currency": 840}, {"customer_id": 1}, {"payment_method": None}, {"description": 5}]:
+            with self.subTest(kw=kw), self.assertRaises(PaymentError):
+                self._create(**kw)
+
     def test_capture_flag_must_be_bool(self):
         with self.assertRaises(PaymentError):
             self._create(capture="false")

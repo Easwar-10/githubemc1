@@ -54,7 +54,11 @@ class PaymentService:
             if idempotency_key and idempotency_key in self._idempotency:
                 return self._payments[self._idempotency[idempotency_key]]
 
-            currency = (currency or "").upper()
+            for name, value in (("currency", currency), ("customer_id", customer_id),
+                                ("payment_method", payment_method), ("description", description)):
+                if not isinstance(value, str):
+                    raise PaymentError(f"{name} must be a string")
+            currency = currency.upper()
             if currency not in SUPPORTED_CURRENCIES:
                 raise PaymentError(f"unsupported currency: {currency or '<empty>'}")
             parsed = self._parse_amount(amount, currency)
