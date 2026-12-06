@@ -1,39 +1,33 @@
 # githubemc1
 
-## Payment service
+## Payment service (Java 17, Spring Boot 4)
 
-A dependency-free Python (3.10+) payment service with an in-memory store, a pluggable gateway (`MockGateway` by default), and a JSON HTTP API.
+REST payment service with an in-memory store and a pluggable `PaymentGateway` (`MockPaymentGateway` by default).
 
-Features: create/authorize/capture/cancel payments, full and partial refunds, idempotency keys, amount/currency validation.
+Features: create/authorize/capture/cancel payments, full and partial refunds, `Idempotency-Key` support, per-currency amount validation (e.g. no fractional JPY).
 
 ### Run
 
 ```bash
-python -m payment_service --port 8000
+./mvnw spring-boot:run        # http://localhost:8080
+./mvnw test
 ```
 
 ### API
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/health` | Health check |
-| POST | `/payments` | Create payment (`amount`, `currency`, `customer_id`, `payment_method`, optional `description`, `capture`; optional `Idempotency-Key` header) |
-| GET | `/payments?customer_id=...` | List payments |
-| GET | `/payments/{id}` | Get payment |
-| POST | `/payments/{id}/capture` | Capture an authorized payment |
-| POST | `/payments/{id}/cancel` | Cancel a pending/authorized payment |
-| POST | `/payments/{id}/refund` | Refund (optional `amount`, `reason`; full refund if `amount` omitted) |
+| POST | `/api/payments` | Create payment. Body: `amount`, `currency`, `customerId`, `paymentMethod`, optional `description`, `capture` (default `true`). Optional `Idempotency-Key` header |
+| GET | `/api/payments?customerId=...` | List payments |
+| GET | `/api/payments/{id}` | Get payment |
+| POST | `/api/payments/{id}/capture` | Capture an authorized payment |
+| POST | `/api/payments/{id}/cancel` | Cancel a pending/authorized payment |
+| POST | `/api/payments/{id}/refunds` | Refund. Body: `amount`, optional `reason` |
 
-Payment methods starting with `fail_` are declined by the mock gateway.
+Supported currencies: USD, EUR, GBP, INR, JPY. Payment methods starting with `fail_` are declined by the mock gateway. JSON scalars are not coerced (send `amount` as a number and `capture` as a boolean).
 
 ```bash
-curl -X POST localhost:8000/payments -H 'Content-Type: application/json' \
+curl -X POST localhost:8080/api/payments -H 'Content-Type: application/json' \
   -H 'Idempotency-Key: order-123' \
-  -d '{"amount": "49.99", "currency": "USD", "customer_id": "cus_1", "payment_method": "card_visa"}'
-```
-
-### Test
-
-```bash
-python -m unittest discover -s tests -v
+  -d '{"amount": 49.99, "currency": "USD", "customerId": "cus_1", "paymentMethod": "card_visa"}'
 ```
