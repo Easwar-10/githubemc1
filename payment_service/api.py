@@ -10,10 +10,14 @@ from .service import PaymentError, PaymentService
 
 _PAYMENT = re.compile(r"^/payments/([\w-]+)$")
 _ACTION = re.compile(r"^/payments/([\w-]+)/(capture|cancel|refund)$")
+MAX_BODY_BYTES = 64 * 1024
+REQUEST_TIMEOUT_SECONDS = 10
 
 
 def make_handler(service: PaymentService):
     class Handler(BaseHTTPRequestHandler):
+        timeout = REQUEST_TIMEOUT_SECONDS
+
         def _send(self, status: int, body) -> None:
             data = json.dumps(body).encode()
             self.send_response(status)
@@ -23,7 +27,16 @@ def make_handler(service: PaymentService):
             self.wfile.write(data)
 
         def _body(self) -> dict:
-            length = int(self.headers.get("Content-Length") or 0)
+            if self.headers.get("Transfer-Encoding"):
+                raise PaymentError("chunked requests are not supported; send Content-Length", 411)
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                raise PaymentError("invalid Content-Length")
+            if length < 0:
+                raise PaymentError("invalid Content-Length")
+            if length > MAX_BODY_BYTES:
+                raise PaymentError("request body too large", 413)
             if not length:
                 return {}
             try:
@@ -38,6 +51,8 @@ def make_handler(service: PaymentService):
             try:
                 fn()
             except PaymentError as e:
+                if e.status_code in (411, 413):
+                    self.close_connection = True
                 self._send(e.status_code, {"error": e.message})
 
         def do_GET(self) -> None:
@@ -79,6 +94,8 @@ def make_handler(service: PaymentService):
                         return self._send(200, service.capture_payment(pid).to_dict())
                     if action == "cancel":
                         return self._send(200, service.cancel_payment(pid).to_dict())
+                    if "amount" in body and body["amount"] is None:
+                        raise PaymentError("amount must be a number")
                     refund = service.refund_payment(
                         pid, body.get("amount"), body.get("reason", "")
                     )

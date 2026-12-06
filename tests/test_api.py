@@ -48,6 +48,29 @@ class ApiTest(unittest.TestCase):
         status, lst = self._req("GET", "/payments?customer_id=cus_api")
         self.assertEqual(len(lst), 1)
 
+    def test_refund_rejects_null_amount(self):
+        _, p = self._req("POST", "/payments", {"amount": "10", "currency": "USD",
+                         "customer_id": "c", "payment_method": "m"})
+        self.assertEqual(self._req("POST", f"/payments/{p['id']}/refund", {"amount": None})[0], 400)
+        self.assertEqual(self._req("GET", f"/payments/{p['id']}")[1]["status"], "captured")
+
+    def test_rejects_chunked_and_oversized_bodies(self):
+        import http.client
+        host, port = self.server.server_address
+        conn = http.client.HTTPConnection(host, port)
+        conn.putrequest("POST", "/payments")
+        conn.putheader("Transfer-Encoding", "chunked")
+        conn.endheaders()
+        conn.send(b"0\r\n\r\n")
+        self.assertEqual(conn.getresponse().status, 411)
+        conn.close()
+        conn = http.client.HTTPConnection(host, port)
+        conn.putrequest("POST", "/payments")
+        conn.putheader("Content-Length", str(10 * 1024 * 1024))
+        conn.endheaders()
+        self.assertEqual(conn.getresponse().status, 413)
+        conn.close()
+
     def test_errors(self):
         self.assertEqual(self._req("POST", "/payments", {"amount": "-1"})[0], 400)
         self.assertEqual(self._req("GET", "/payments/pay_nope")[0], 404)
